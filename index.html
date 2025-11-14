@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>StreetStyle - Juan Andrés</title>
+
+<style>
+  body {
+    font-family: system-ui;
+    background-color: #f4f4f4;
+    color: #333;
+    padding: 20px;
+    text-align: center;
+  }
+
+  h1 { color: #222; }
+
+  /* PRODUCTOS GRID */
+  #productos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px,1fr));
+    gap: 20px;
+    margin-top: 20px;
+  }
+
+  .producto {
+    border: 1px solid #ccc;
+    background: white;
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+
+  .producto img {
+    width: 100%;
+    height: 180px;
+    object-fit: cover;
+    border-radius: 6px;
+  }
+
+  .producto button {
+    background-color: #28a745;
+    border: none;
+    color: white;
+    padding: 8px;
+    margin-top: 5px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* CARRITO */
+  .carrito {
+    margin-top: 30px;
+    padding: 15px;
+    background: #fff;
+    border-radius: 8px;
+    display: inline-block;
+    text-align: left;
+    width: 350px;
+  }
+
+  .carrito button {
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+  }
+
+  #btn-vaciar { background: #dc3545; color: white; margin-top: 10px; }
+
+  li button { margin-left: 4px; }
+
+  #paypal-button-container { margin-top: 15px; }
+</style>
+</head>
+
+<body>
+
+<h1>👟 StreetStyle - Juan Andrés</h1>
+
+<!-- FILTRO POR CATEGORÍAS -->
+<label><strong>Categoría:</strong></label>
+<select id="categoria">
+  <option value="todos">Todos</option>
+  <option value="Hoodies">Hoodies</option>
+  <option value="Gorras">Gorras</option>
+  <option value="Busos">Busos</option>
+</select>
+
+<!-- GRID DE PRODUCTOS -->
+<div id="productos"></div>
+
+<!-- CARRITO -->
+<div class="carrito">
+  <h2>🧾 Carrito (<span id="cantidad-carrito">0</span>)</h2>
+
+  <ul id="lista-carrito"></ul>
+
+  <p><strong>Subtotal:</strong> <span id="subtotal-text">$0</span></p>
+  <p><strong>Impuestos (19%):</strong> <span id="impuestos-text">$0</span></p>
+  <p><strong>Descuento:</strong> <span id="descuento-text">$0</span></p>
+  <p><strong>Total:</strong> <span id="total-text">$0</span></p>
+
+  <button id="btn-vaciar">🧹 Vaciar Carrito</button>
+
+  <!-- PAYPAL -->
+  <div id="paypal-button-container" style="display:none;"></div>
+</div>
+
+<!-- PAYPAL SDK SANDBOX -->
+<script src="https://www.paypal.com/sdk/js?client-id=sb&currency=COP"></script>
+
+<script>
+// ============================
+// DATASET (TUS PRODUCTOS)
+// ============================
+const productos = [
+  { id: 1, nombre: "Hoodie Black Street", categoria:"Hoodies", precio: 120000,
+    imagen: "https://encrypted-tbn3.gstatic.com/shopping?q=tbn:ANd9GcS2ShNwvUSy4Bw_gbhqTIZnQG_wQ1dGHVHcLuZ3lNEaNsJ0TEp_Zgc0avNyQKyvMy5Ca-DyZtFOZaSYGUhZ2TJ1Jp30BldNRp4p8uZdRuNEKqXYylLGOe0Q_fY"
+  },
+
+  { id: 2, nombre: "Hoodie Retro Gray", categoria:"Hoodies", precio: 115000,
+    imagen: "data:image/jpeg;base64,/9j/4AAQSk..."
+  },
+
+  { id: 3, nombre: "Gorra NYC Flat", categoria:"Gorras", precio: 75000,
+    imagen: "https://store.moma.org/cdn/shop/files/768c10de-b1e7-4872-894d-ef8992e4d784_72589ed9-207e-4ee9-9255-8df4677a0668.jpg"
+  },
+
+  { id: 4, nombre: "Gorra Classic White", categoria:"Gorras", precio: 70000,
+    imagen: "https://goldcaps.com.co/wp-content/uploads/2024/06/GOLD-CAPS-75D33-3.jpg"
+  },
+
+  { id: 5, nombre: "Buso Overside Storm", categoria:"Busos", precio: 95000,
+    imagen: "https://www.karisma.com.co/cdn/shop/products/NirvanaFrontnegro.png"
+  },
+
+  { id: 6, nombre: "Buso Oversize Skyline", categoria:"Busos", precio: 99000,
+    imagen: "https://acdn-us.mitiendanube.com/stores/903/627/products/skyline-buzo-negro-back.png"
+  }
+];
+
+// ============================
+// SELECTORES
+// ============================
+const contenedorProductos = document.querySelector("#productos");
+const selectCategoria = document.querySelector("#categoria");
+
+const listaCarrito = document.querySelector("#lista-carrito");
+const subtotalText = document.querySelector("#subtotal-text");
+const impuestosText = document.querySelector("#impuestos-text");
+const descuentoText = document.querySelector("#descuento-text");
+const totalText = document.querySelector("#total-text");
+const cantCarrito = document.querySelector("#cantidad-carrito");
+const btnVaciar = document.querySelector("#btn-vaciar");
+const paypalContainer = document.querySelector("#paypal-button-container");
+
+// ============================
+// CARRITO CON MAP + STORAGE
+// ============================
+const carrito = new Map();
+
+function cargarCarrito() {
+  const guardado = JSON.parse(localStorage.getItem("carrito"));
+  if (guardado) guardado.forEach(i => carrito.set(i.id, i));
+  actualizarCarrito();
+}
+cargarCarrito();
+
+function guardarCarrito() {
+  localStorage.setItem("carrito", JSON.stringify([...carrito.values()]));
+}
+
+// ============================
+// RENDER PRODUCTOS
+// ============================
+function renderProductos(lista) {
+  contenedorProductos.innerHTML = "";
+  lista.forEach(prod => {
+    contenedorProductos.innerHTML += `
+      <div class="producto">
+        <img src="${prod.imagen}" alt="${prod.nombre}">
+        <h3>${prod.nombre}</h3>
+        <p>${formato(prod.precio)}</p>
+        <button data-id="${prod.id}" class="btn-add">Agregar</button>
+      </div>
+    `;
+  });
+}
+renderProductos(productos);
+
+// ============================
+// FILTRO
+// ============================
+selectCategoria.addEventListener("change", () => {
+  const f = selectCategoria.value;
+  if (f === "todos") renderProductos(productos);
+  else renderProductos(productos.filter(p => p.categoria === f));
+});
+
+// ============================
+// EVENTOS CARRITO
+// ============================
+document.addEventListener("click", e => {
+  const id = Number(e.target.dataset.id);
+
+  // Agregar
+  if (e.target.classList.contains("btn-add")) {
+    const p = productos.find(x => x.id === id);
+    carrito.set(id, carrito.has(id)
+      ? { ...carrito.get(id), cantidad: carrito.get(id).cantidad + 1 }
+      : { ...p, cantidad: 1 });
+    guardarCarrito();
+    actualizarCarrito();
+  }
+
+  // Incrementar
+  if (e.target.classList.contains("inc")) {
+    carrito.get(id).cantidad++;
+    guardarCarrito(); actualizarCarrito();
+  }
+
+  // Decrementar
+  if (e.target.classList.contains("dec")) {
+    carrito.get(id).cantidad--;
+    if (carrito.get(id).cantidad <= 0) carrito.delete(id);
+    guardarCarrito(); actualizarCarrito();
+  }
+
+  // Eliminar
+  if (e.target.classList.contains("del")) {
+    carrito.delete(id);
+    guardarCarrito(); actualizarCarrito();
+  }
+});
+
+// Vaciar carrito
+btnVaciar.addEventListener("click", () => {
+  carrito.clear();
+  guardarCarrito();
+  actualizarCarrito();
+});
+
+// ============================
+// ACTUALIZAR CARRITO
+// ============================
+function actualizarCarrito() {
+  listaCarrito.innerHTML = "";
+  let subtotal = 0, cantidadTotal = 0;
+
+  carrito.forEach(item => {
+    subtotal += item.precio * item.cantidad;
+    cantidadTotal += item.cantidad;
+
+    listaCarrito.innerHTML += `
+      <li>
+        ${item.nombre} — ${formato(item.precio)} x${item.cantidad}
+        <button class="dec" data-id="${item.id}">-</button>
+        <button class="inc" data-id="${item.id}">+</button>
+        <button class="del" data-id="${item.id}">x</button>
+      </li>
+    `;
+  });
+
+  const impuestos = subtotal * 0.19;
+  const descuento = subtotal > 300000 ? subtotal * 0.1 : 0;
+  const total = subtotal + impuestos - descuento;
+
+  subtotalText.textContent = formato(subtotal);
+  impuestosText.textContent = formato(impuestos);
+  descuentoText.textContent = formato(descuento);
+  totalText.textContent = formato(total);
+  cantCarrito.textContent = cantidadTotal;
+
+  paypalContainer.style.display = total > 0 ? "block" : "none";
+
+  // Render PayPal
+  if (total > 0) {
+    paypalContainer.innerHTML = "";
+    paypal.Buttons({
+      createOrder: (data, actions) => actions.order.create({
+        purchase_units: [{ amount: { value: (total/1000).toFixed(2) } }]
+      }),
+      onApprove: () => alert("Pago aprobado ✔")
+    }).render("#paypal-button-container");
+  }
+}
+
+// ============================
+// FORMATO COP
+// ============================
+function formato(n) {
+  return new Intl.NumberFormat("es-CO", {
+    style:"currency", currency:"COP"
+  }).format(n);
+}
+</script>
+
+</body>
+</html>
